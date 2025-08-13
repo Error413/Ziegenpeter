@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Ziegenpeter</title>
+<style>
+    html, body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        background: #222;
+        color: white;
+        font-family: Arial, sans-serif;
+        text-align: center;
+    }
+    h1 {
+        margin: 10px;
+        font-size: clamp(1.2rem, 5vw, 2rem);
+    }
+    input, button {
+        padding: 10px;
+        margin: 5px;
+        cursor: pointer;
+        border-radius: 8px;
+        border: none;
+        font-size: clamp(0.9rem, 4vw, 1.1rem);
+    }
+    input {
+        width: 90%;
+        max-width: 300px;
+    }
+    #game {
+        display: none;
+        margin-top: 15px;
+    }
+    .card {
+        font-size: clamp(60px, 20vw, 100px);
+        margin-top: 20px;
+    }
+    .red {
+        color: red;
+    }
+    .black {
+        color: black;
+        background: white;
+        padding: 5px;
+        border-radius: 8px;
+    }
+    .sip-button {
+        margin: 3px;
+        padding: 8px 12px;
+        min-width: 60px;
+        font-size: clamp(0.8rem, 3.5vw, 1rem);
+    }
+    /* Mobile-Optimierungen */
+    @media (max-width: 600px) {
+        #sipOptions {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .sip-button {
+            flex: 1 1 40%;
+            margin: 5px;
+        }
+        p, h2 {
+            font-size: clamp(1rem, 4vw, 1.2rem);
+        }
+    }
+    /* Ziegenpeter Overlay */
+    #goatOverlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0,0,0,0.8);
+        display: none;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        color: white;
+        z-index: 9999;
+        animation: fadeIn 0.5s ease-in-out;
+    }
+    #goatOverlay img {
+        max-width: 80%;
+        height: auto;
+    }
+    #goatText {
+        font-size: clamp(1.5rem, 6vw, 2.5rem);
+        margin-top: 20px;
+        text-align: center;
+        font-weight: bold;
+    }
+    @keyframes fadeIn {
+        from { opacity: 0; }
+        to { opacity: 1; }
+    }
+</style>
+</head>
+<body>
+
+<h1>Rot oder Schwarz - Trinkspiel</h1>
+
+<div id="setup">
+    <p>Spielernamen (durch Komma getrennt):</p>
+    <input type="text" id="playersInput" placeholder="z.B. Max, Lisa, Tom">
+    <button onclick="startGame()">Spiel starten</button>
+</div>
+
+<div id="game">
+    <h2 id="turnInfo"></h2>
+    <p>Schluckzahl wählen:</p>
+    <div id="sipOptions">
+        <button class="sip-button" onclick="chooseSips(1)">1 (pussy)</button>
+        <button class="sip-button" onclick="chooseSips(3)">3 (pussy)</button>
+        <button class="sip-button" onclick="chooseSips(5)">5 (meeh)</button>
+        <button class="sip-button" onclick="chooseSips(10)">10 (baaaller)</button>
+    </div>
+
+    <p>Vorhersage: 
+        <button onclick="makeGuess('red')">Rot</button>
+        <button onclick="makeGuess('black')">Schwarz</button>
+    </p>
+    <button id="drawBtn" onclick="drawCard()" disabled>Karte ziehen</button>
+    <div class="card" id="cardDisplay">🂠</div>
+    <p id="result"></p>
+</div>
+
+<!-- Ziegenpeter Overlay -->
+<div id="goatOverlay" onclick="hideGoat()">
+    <img src="https://upload.wikimedia.org/wikipedia/commons/9/9a/Goat_face_closeup.jpg" alt="Ziegenpeter">
+    <div id="goatText">DER ZIEGENPETER IST DA! EXXXXX</div>
+</div>
+
+<script>
+let players = [];
+let currentPlayerIndex = 0;
+let deck = [];
+let currentGuess = null;
+let currentSips = null;
+let nextGoatAt = null;
+
+function startGame() {
+    const input = document.getElementById("playersInput").value.trim();
+    if (!input) return alert("Bitte mindestens einen Spielernamen eingeben!");
+    players = input.split(",").map(p => p.trim()).filter(p => p);
+    if (players.length < 1) return alert("Mindestens ein Spieler!");
+    createDeck();
+    shuffleDeck();
+    document.getElementById("setup").style.display = "none";
+    document.getElementById("game").style.display = "block";
+    scheduleNextGoat();
+    updateTurnInfo();
+    requestFullscreen();
+}
+
+function createDeck() {
+    const suits = ["♥", "♦", "♣", "♠"];
+    const values = ["A","2","3","4","5","6","7","8","9","10","J","Q","K"];
+    deck = [];
+    for (let s of suits) {
+        for (let v of values) {
+            let color = (s === "♥" || s === "♦") ? "red" : "black";
+            deck.push({suit: s, value: v, color: color});
+        }
+    }
+}
+
+function shuffleDeck() {
+    for (let i = deck.length - 1; i > 0; i--) {
+        let j = Math.floor(Math.random() * (i + 1));
+        [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+}
+
+function updateTurnInfo() {
+    document.getElementById("turnInfo").textContent = `${players[currentPlayerIndex]} ist dran.`;
+    document.getElementById("drawBtn").disabled = true;
+    currentGuess = null;
+    currentSips = null;
+    document.getElementById("cardDisplay").textContent = "🂠";
+    document.getElementById("cardDisplay").className = "card";
+    document.getElementById("result").textContent = "";
+}
+
+function chooseSips(sips) {
+    currentSips = sips;
+    document.getElementById("drawBtn").disabled = false;
+}
+
+function makeGuess(color) {
+    if (!currentSips) return alert("Bitte zuerst Schluckzahl wählen!");
+    currentGuess = color;
+}
+
+function drawCard() {
+    if (!currentGuess || !currentSips) return alert("Bitte zuerst Schluckzahl und Vorhersage wählen!");
+    if (deck.length === 0) {
+        alert("Das Deck ist leer! Spiel vorbei.");
+        return;
+    }
+    let card = deck.pop();
+    document.getElementById("cardDisplay").textContent = card.value + card.suit;
+    document.getElementById("cardDisplay").className = "card " + card.color;
+    if (card.color === currentGuess) {
+        document.getElementById("result").textContent = `Richtig! ${players[currentPlayerIndex]} darf ${currentSips} Schluck(e) verteilen 🍻`;
+    } else {
+        document.getElementById("result").textContent = `Falsch! ${players[currentPlayerIndex]} trinkt ${currentSips} Schluck(e) 🍺`;
+    }
+
+    // Prüfe ob Ziegenpeter erscheint
+    if (nextGoatAt === 0) {
+        showGoat();
+        scheduleNextGoat();
+    } else {
+        nextGoatAt--;
+    }
+
+    currentPlayerIndex = (currentPlayerIndex + 1) % players.length;
+    setTimeout(updateTurnInfo, 2000);
+}
+
+function scheduleNextGoat() {
+    nextGoatAt = Math.floor(Math.random() * 15) + 1; // 1-15 Züge
+}
+
+function showGoat() {
+    const overlay = document.getElementById("goatOverlay");
+    overlay.style.display = "flex";
+}
+
+function hideGoat() {
+    document.getElementById("goatOverlay").style.display = "none";
+}
+
+function requestFullscreen() {
+    let el = document.documentElement;
+    if (el.requestFullscreen) el.requestFullscreen();
+    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+    else if (el.msRequestFullscreen) el.msRequestFullscreen();
+}
+</script>
+
+</body>
+</html>
